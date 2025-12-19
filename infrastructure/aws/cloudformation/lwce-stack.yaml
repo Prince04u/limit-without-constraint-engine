@@ -1,0 +1,569 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'LWCE (Limit-Without-Constraint Engine) - 10× ULTRA SCALE Infrastructure Stack'
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "Environment Configuration"
+        Parameters:
+          - EnvironmentName
+          - VpcId
+          - SubnetIds
+      - Label:
+          default: "LWCE Application Configuration"
+        Parameters:
+          - LWCEImageVersion
+          - DesiredCapacity
+          - InstanceType
+      - Label:
+          default: "Database Configuration"
+        Parameters:
+          - DBInstanceClass
+          - DBAllocatedStorage
+      - Label:
+          default: "Monitoring Configuration"
+        Parameters:
+          - EnableEnhancedMonitoring
+          - LogRetentionDays
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: production
+    AllowedValues: [development, staging, production]
+    Description: Environment name for resource tagging
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC ID where LWCE will be deployed
+
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: List of subnet IDs for LWCE deployment
+
+  LWCEImageVersion:
+    Type: String
+    Default: "latest"
+    Description: Docker image version for LWCE backend
+
+  DesiredCapacity:
+    Type: Number
+    Default: 3
+    MinValue: 1
+    MaxValue: 10
+    Description: Desired number of LWCE backend instances
+
+  InstanceType:
+    Type: String
+    Default: t3.large
+    AllowedValues: [t3.medium, t3.large, t3.xlarge, m5.large, m5.xlarge, c5.large, c5.xlarge]
+    Description: EC2 instance type for LWCE backend
+
+  DBInstanceClass:
+    Type: String
+    Default: db.t3.medium
+    AllowedValues: [db.t3.micro, db.t3.small, db.t3.medium, db.t3.large, db.r5.large, db.r5.xlarge]
+    Description: RDS instance class for PostgreSQL database
+
+  DBAllocatedStorage:
+    Type: Number
+    Default: 100
+    MinValue: 20
+    MaxValue: 1000
+    Description: Allocated storage for PostgreSQL database (GB)
+
+  EnableEnhancedMonitoring:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Enable enhanced CloudWatch monitoring
+
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1827, 3653]
+    Description: CloudWatch log retention period in days
+
+Mappings:
+  RegionMap:
+    us-east-1:
+      AMI: ami-0abcdef1234567890
+    us-west-2:
+      AMI: ami-0abcdef1234567890
+    eu-west-1:
+      AMI: ami-0abcdef1234567890
+
+Resources:
+  # ============================================================================
+  # SECURITY GROUPS
+  # ============================================================================
+
+  LWCEBackendSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for LWCE backend instances
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8000
+          ToPort: 8000
+          CidrIp: 0.0.0.0/0
+          Description: LWCE API access
+        - IpProtocol: tcp
+          FromPort: 8001
+          ToPort: 8001
+          CidrIp: 0.0.0.0/0
+          Description: LWCE metrics endpoint
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 10.0.0.0/8
+          Description: SSH access from VPC
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-backend-sg"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  LWCEDatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for LWCE database
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref LWCEBackendSecurityGroup
+          Description: PostgreSQL access from backend
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-db-sg"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  LWCECacheSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for LWCE Redis cache
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 6379
+          ToPort: 6379
+          SourceSecurityGroupId: !Ref LWCEBackendSecurityGroup
+          Description: Redis access from backend
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-cache-sg"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  # ============================================================================
+  # DATABASE LAYER
+  # ============================================================================
+
+  LWCEDatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subnet group for LWCE PostgreSQL database
+      SubnetIds: !Ref SubnetIds
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-db-subnet-group"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  LWCEDatabase:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: !Ref DBAllocatedStorage
+      Engine: postgres
+      EngineVersion: "15.4"
+      DBInstanceIdentifier: !Sub "${EnvironmentName}-lwce-postgres"
+      MasterUsername: !Sub "{{resolve:ssm:/lwce/${EnvironmentName}/db/username:1}}"
+      MasterUserPassword: !Sub "{{resolve:ssm:/lwce/${EnvironmentName}/db/password:1}}"
+      DBName: lwce
+      VPCSecurityGroups:
+        - !Ref LWCEDatabaseSecurityGroup
+      DBSubnetGroupName: !Ref LWCEDatabaseSubnetGroup
+      StorageEncrypted: true
+      KmsKeyId: !Ref DatabaseEncryptionKey
+      BackupRetentionPeriod: 7
+      MultiAZ: !If [IsProduction, true, false]
+      EnablePerformanceInsights: true
+      PerformanceInsightsRetentionPeriod: 7
+      EnableCloudwatchLogsExports:
+        - postgresql
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-postgres"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+    DependsOn: DatabaseEncryptionKey
+
+  DatabaseEncryptionKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: KMS key for LWCE database encryption
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: Enable IAM User Permissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
+            Action: kms:*
+            Resource: '*'
+          - Sid: Allow use of the key
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:role/${EnvironmentName}-lwce-backend-role"
+            Action:
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:ReEncrypt*
+              - kms:GenerateDataKey*
+              - kms:DescribeKey
+            Resource: '*'
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-db-key"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  # ============================================================================
+  # CACHE LAYER
+  # ============================================================================
+
+  LWCECacheSubnetGroup:
+    Type: AWS::ElastiCache::SubnetGroup
+    Properties:
+      Description: Subnet group for LWCE Redis cache
+      SubnetIds: !Ref SubnetIds
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-cache-subnet-group"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  LWCECacheCluster:
+    Type: AWS::ElastiCache::CacheCluster
+    Properties:
+      CacheNodeType: cache.t3.micro
+      NumCacheNodes: 1
+      Engine: redis
+      EngineVersion: "7.0"
+      CacheSubnetGroupName: !Ref LWCECacheSubnetGroup
+      VpcSecurityGroupIds:
+        - !Ref LWCECacheSecurityGroup
+      ClusterName: !Sub "${EnvironmentName}-lwce-redis"
+      SnapshotRetentionLimit: 7
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-redis"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  # ============================================================================
+  # APPLICATION LAYER
+  # ============================================================================
+
+  LWCEBackendLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub "${EnvironmentName}-lwce-backend-lt"
+      LaunchTemplateData:
+        ImageId: !FindInMap [RegionMap, !Ref "AWS::Region", AMI]
+        InstanceType: !Ref InstanceType
+        KeyName: !Ref KeyPairName
+        SecurityGroupIds:
+          - !Ref LWCEBackendSecurityGroup
+        UserData:
+          Fn::Base64: |
+            #!/bin/bash
+            yum update -y
+            amazon-linux-extras install docker -y
+            systemctl start docker
+            systemctl enable docker
+            usermod -a -G docker ec2-user
+
+            # Install Docker Compose
+            curl -L "https://github.com/docker/compose/releases/download/v2.18.1/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
+            chmod +x /usr/local/bin/docker-compose
+
+            # Create application directory
+            mkdir -p /opt/lwce
+            cd /opt/lwce
+
+            # Download docker-compose.yml
+            aws s3 cp s3://lwce-${EnvironmentName}-config/docker-compose.yml .
+
+            # Set environment variables
+            export LWCE_ENV=${EnvironmentName}
+            export POSTGRES_URL="postgresql://$(aws ssm get-parameter --name /lwce/${EnvironmentName}/db/username --with-decryption --query Parameter.Value --output text):$(aws ssm get-parameter --name /lwce/${EnvironmentName}/db/password --with-decryption --query Parameter.Value --output text)@${LWCEDatabase.Endpoint.Address}:${LWCEDatabase.Endpoint.Port}/lwce"
+            export REDIS_URL="redis://${LWCECacheCluster.RedisEndpoint.Address}:${LWCECacheCluster.RedisEndpoint.Port}"
+
+            # Start LWCE application
+            docker-compose up -d
+        Monitoring:
+          Enabled: !Ref EnableEnhancedMonitoring
+        Tags:
+          - Key: Name
+            Value: !Sub "${EnvironmentName}-lwce-backend"
+          - Key: Environment
+            Value: !Ref EnvironmentName
+          - Key: Service
+            Value: backend
+
+  LWCEAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      AutoScalingGroupName: !Sub "${EnvironmentName}-lwce-backend-asg"
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LWCEBackendLaunchTemplate
+        Version: !GetAtt LWCEBackendLaunchTemplate.LatestVersionNumber
+      MinSize: '1'
+      MaxSize: '10'
+      DesiredCapacity: !Ref DesiredCapacity
+      VPCZoneIdentifier: !Ref SubnetIds
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 300
+      TargetGroupARNs:
+        - !Ref LWCETargetGroup
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-backend"
+          PropagateAtLaunch: true
+        - Key: Environment
+          Value: !Ref EnvironmentName
+          PropagateAtLaunch: true
+      MetricsCollection:
+        - Granularity: "1Minute"
+          Metrics:
+            - GroupMinSize
+            - GroupMaxSize
+            - GroupDesiredCapacity
+            - GroupInServiceInstances
+            - GroupPendingInstances
+            - GroupStandbyInstances
+            - GroupTerminatingInstances
+            - GroupTotalInstances
+
+  LWCEAutoScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref LWCEAutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+        TargetValue: 70.0
+
+  # ============================================================================
+  # LOAD BALANCER
+  # ============================================================================
+
+  LWCEApplicationLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub "${EnvironmentName}-lwce-alb"
+      Type: application
+      Scheme: internet-facing
+      IpAddressType: ipv4
+      Subnets: !Ref SubnetIds
+      SecurityGroups:
+        - !Ref LWCEBackendSecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-alb"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  LWCETargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub "${EnvironmentName}-lwce-targets"
+      Protocol: HTTP
+      Port: 8000
+      VpcId: !Ref VpcId
+      TargetType: instance
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher:
+        HttpCode: "200"
+
+  LWCEListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LWCEApplicationLoadBalancer
+      Protocol: HTTP
+      Port: 80
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref LWCETargetGroup
+
+  # ============================================================================
+  # MONITORING & LOGGING
+  # ============================================================================
+
+  LWCECloudWatchLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lwce/${EnvironmentName}/backend"
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Environment
+          Value: !Ref EnvironmentName
+        - Key: Service
+          Value: backend
+
+  LWCECloudWatchAlarmCPU:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${EnvironmentName}-lwce-backend-cpu-alarm"
+      AlarmDescription: "LWCE backend CPU utilization alarm"
+      MetricName: CPUUtilization
+      Namespace: AWS/EC2
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref LWCESNSTopic
+      OKActions:
+        - !Ref LWCESNSTopic
+
+  LWCECloudWatchAlarmMemory:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${EnvironmentName}-lwce-backend-memory-alarm"
+      AlarmDescription: "LWCE backend memory utilization alarm"
+      MetricName: mem_used_percent
+      Namespace: CWAgent
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 85
+      ComparisonOperator: GreaterThanThreshold
+      AlarmActions:
+        - !Ref LWCESNSTopic
+      OKActions:
+        - !Ref LWCESNSTopic
+
+  LWCESNSTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${EnvironmentName}-lwce-alerts"
+      Subscription:
+        - Endpoint: !Ref AlertEmail
+          Protocol: email
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-alerts"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  # ============================================================================
+  # IAM ROLES & POLICIES
+  # ============================================================================
+
+  LWCEBackendRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${EnvironmentName}-lwce-backend-role"
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEC2ReadOnlyAccess
+        - arn:aws:iam::aws:policy/AmazonRDSReadOnlyAccess
+        - arn:aws:iam::aws:policy/AmazonElastiCacheReadOnlyAccess
+        - arn:aws:iam::aws:policy/CloudWatchLogsFullAccess
+      Policies:
+        - PolicyName: LWCEParameterStoreAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                  - ssm:GetParametersByPath
+                Resource:
+                  - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/lwce/${EnvironmentName}/*"
+        - PolicyName: LWCES3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource:
+                  - !Sub "arn:aws:s3:::lwce-${EnvironmentName}-config/*"
+      Tags:
+        - Key: Name
+          Value: !Sub "${EnvironmentName}-lwce-backend-role"
+        - Key: Environment
+          Value: !Ref EnvironmentName
+
+  LWCEBackendInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub "${EnvironmentName}-lwce-backend-profile"
+      Roles:
+        - !Ref LWCEBackendRole
+
+  # ============================================================================
+  # ADDITIONAL PARAMETERS
+  # ============================================================================
+
+  KeyPairName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: lwce-keypair
+    Description: EC2 key pair name for SSH access
+
+  AlertEmail:
+    Type: String
+    Default: alerts@lwce.engine
+    Description: Email address for CloudWatch alerts
+
+Conditions:
+  IsProduction: !Equals [!Ref EnvironmentName, "production"]
+
+Outputs:
+  LoadBalancerDNS:
+    Description: DNS name of the LWCE Application Load Balancer
+    Value: !GetAtt LWCEApplicationLoadBalancer.DNSName
+    Export:
+      Name: !Sub "${EnvironmentName}-lwce-alb-dns"
+
+  DatabaseEndpoint:
+    Description: Endpoint address of the LWCE PostgreSQL database
+    Value: !GetAtt LWCEDatabase.Endpoint.Address
+    Export:
+      Name: !Sub "${EnvironmentName}-lwce-db-endpoint"
+
+  CacheEndpoint:
+    Description: Endpoint address of the LWCE Redis cache
+    Value: !GetAtt LWCECacheCluster.RedisEndpoint.Address
+    Export:
+      Name: !Sub "${EnvironmentName}-lwce-cache-endpoint"
+
+  BackendRoleArn:
+    Description: ARN of the LWCE backend IAM role
+    Value: !GetAtt LWCEBackendRole.Arn
+    Export:
+      Name: !Sub "${EnvironmentName}-lwce-backend-role-arn"

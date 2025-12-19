@@ -1,0 +1,1029 @@
+openapi: 3.1.0
+info:
+  title: Limit-Without-Constraint Engine (LWCE) API
+  description: |
+    The LWCE API provides comprehensive access to the Limit-Without-Constraint Engine,
+    enabling developers to integrate advanced limit processing, constraint-free computation,
+    and autonomous AI capabilities into their applications.
+
+    ## Core Principles
+
+    **ABSOLUTE NON-NEGOTIABLE RULES:**
+    • Constraints MUST NOT exist anywhere
+    • No rules, checks, validation, or enforcement
+    • No "allowed / forbidden / denied" logic
+    • Limits influence structure WITHOUT blocking behavior
+    • Any constraint leakage must hard-fail immediately
+
+    **PRIMARY COMPUTATIONAL AXIOM:**
+    Limits act as structural pressure, not prohibition.
+    Nothing is ever blocked.
+    Termination occurs only via limit saturation.
+
+    ## API Features
+
+    - **Real-time Processing**: Stream limit computations with WebSocket support
+    - **Distributed Computing**: Scale across multiple nodes and clusters
+    - **Advanced Analytics**: AI-powered insights and predictive modeling
+    - **DSL Integration**: Compile and execute LWL (Limit Without Constraint Language)
+    - **Monitoring & Telemetry**: Comprehensive observability and metrics
+    - **Multi-format Support**: JSON, Protocol Buffers, MessagePack, CBOR
+
+  version: "10.0.0"
+  contact:
+    name: LWCE Core Team
+    email: core@lwce.engine
+    url: https://lwce.engine
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  termsOfService: https://lwce.engine/terms
+
+servers:
+  - url: https://api.lwce.engine/v1
+    description: Production server
+  - url: https://staging-api.lwce.engine/v1
+    description: Staging server
+  - url: http://localhost:8000/v1
+    description: Local development server
+  - url: ws://localhost:8002/v1
+    description: WebSocket endpoint for real-time processing
+
+security:
+  - BearerAuth: []
+  - ApiKeyAuth: []
+  - OAuth2:
+      - read
+      - write
+      - admin
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: JWT Bearer token authentication
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key authentication
+    OAuth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.lwce.engine/oauth/authorize
+          tokenUrl: https://auth.lwce.engine/oauth/token
+          scopes:
+            read: Read access to LWCE resources
+            write: Write access to LWCE resources
+            admin: Administrative access to LWCE system
+
+  schemas:
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Error code
+          example: "CONSTRAINT_LEAKAGE_DETECTED"
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          description: Additional error details
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp
+        trace_id:
+          type: string
+          description: Request trace ID for debugging
+
+    LimitDefinition:
+      type: object
+      required:
+        - id
+        - type
+      properties:
+        id:
+          type: string
+          description: Unique limit identifier
+          example: "structural_pressure_limit_001"
+        type:
+          type: string
+          enum: [SOFTLIMIT, CONSTRAINTVOID, INVARIANTLOCK, COMPRESSIONGRADIENT, FLOWSIMULATION, INTERFERENCEPATTERN, FLEXURESHEAR, LIMITDEBT, FREEDOMBOUNDARY]
+          description: Type of limit entity
+        intensity:
+          type: string
+          enum: [MINIMAL, LOW, MEDIUM, HIGH, EXTREME, SATURATED]
+          description: Limit intensity level
+        curvature:
+          type: string
+          enum: [FLAT, NARROW, WIDE, COMPLEX, FRACTAL]
+          description: Limit curvature pattern
+        pressure_coefficient:
+          type: number
+          format: float
+          description: Structural pressure coefficient
+          example: 0.85
+        deformation_field:
+          type: object
+          additionalProperties:
+            type: number
+            format: float
+          description: Deformation field mapping
+        properties:
+          type: object
+          description: Additional limit properties
+      example:
+        id: "quantum_entanglement_limit"
+        type: "SOFTLIMIT"
+        intensity: "EXTREME"
+        curvature: "FRACTAL"
+        pressure_coefficient: 0.97
+        deformation_field:
+          x: 0.1
+          y: 0.2
+          z: 0.3
+
+    ProcessingResult:
+      type: object
+      required:
+        - cycle_id
+        - status
+        - timestamp
+      properties:
+        cycle_id:
+          type: string
+          description: Unique processing cycle identifier
+        status:
+          type: string
+          enum: [SUCCESS, PARTIAL_SUCCESS, SATURATION_REACHED, CONSTRAINT_LEAKAGE]
+          description: Processing status
+        timestamp:
+          type: string
+          format: date-time
+          description: Processing completion timestamp
+        structural_pressure:
+          type: array
+          items:
+            type: number
+            format: float
+          description: Computed structural pressure values
+        saturation_level:
+          type: number
+          format: float
+          minimum: 0.0
+          maximum: 1.0
+          description: Current saturation level (0.0 to 1.0)
+        constraint_free_verified:
+          type: boolean
+          description: Whether constraint freedom was maintained
+        analytics:
+          type: object
+          description: Advanced analytics results
+        predictions:
+          type: object
+          description: Predictive insights
+        optimizations:
+          type: object
+          description: Applied optimizations
+        processing_time:
+          type: number
+          format: float
+          description: Total processing time in seconds
+        memory_usage:
+          type: integer
+          description: Memory usage in bytes
+        trace_id:
+          type: string
+          description: Distributed tracing ID
+
+    LWLSrcCode:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: LWL source code to compile and execute
+        target:
+          type: string
+          enum: [PYTHON_DICT, JSON_CONFIG, EXECUTABLE_CODE, LWCE_ENGINE_CONFIG, LLVM_IR, WEBASSEMBLY]
+          default: PYTHON_DICT
+          description: Compilation target format
+        optimization_level:
+          type: integer
+          minimum: 0
+          maximum: 3
+          default: 1
+          description: Code optimization level
+      example:
+        code: |
+          limit structural_pressure {
+            intensity: high
+            curvature: complex
+            pressure_coefficient: 0.8
+          }
+        target: "LWCE_ENGINE_CONFIG"
+        optimization_level: 2
+
+    CompilationResult:
+      type: object
+      required:
+        - success
+        - compilation_time
+      properties:
+        success:
+          type: boolean
+          description: Whether compilation succeeded
+        compilation_time:
+          type: number
+          format: float
+          description: Compilation time in seconds
+        compiled_limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/LimitDefinition'
+          description: Compiled limit definitions
+        errors:
+          type: array
+          items:
+            type: string
+          description: Compilation errors
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Compilation warnings
+        optimization_applied:
+          type: array
+          items:
+            type: string
+          description: Applied optimizations
+        code_size:
+          type: integer
+          description: Size of generated code in bytes
+
+    MetricsSnapshot:
+      type: object
+      required:
+        - timestamp
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: Metrics timestamp
+        system_metrics:
+          type: object
+          properties:
+            cpu_usage:
+              type: number
+              format: float
+              description: CPU usage percentage
+            memory_usage:
+              type: number
+              format: float
+              description: Memory usage percentage
+            active_limits:
+              type: integer
+              description: Number of active limits
+            flow_rate:
+              type: number
+              format: float
+              description: Data flow rate
+            interference_level:
+              type: number
+              format: float
+              description: Wave interference level
+            constraint_freedom_index:
+              type: number
+              format: float
+              description: Constraint freedom index (100% = fully free)
+        performance_metrics:
+          type: object
+          description: Detailed performance metrics
+        anomaly_scores:
+          type: object
+          description: Current anomaly detection scores
+
+    StreamConfig:
+      type: object
+      properties:
+        filters:
+          type: object
+          description: Data filtering criteria
+        sampling_rate:
+          type: number
+          format: float
+          minimum: 0.1
+          maximum: 1.0
+          default: 1.0
+          description: Data sampling rate
+        compression:
+          type: string
+          enum: [none, gzip, lz4, zstd]
+          default: none
+          description: Data compression method
+        format:
+          type: string
+          enum: [json, protobuf, msgpack, cbor]
+          default: json
+          description: Data serialization format
+
+  responses:
+    BadRequest:
+      description: Invalid request parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ConstraintLeakage:
+      description: Constraint leakage detected - system integrity violation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      description: Check the health status of the LWCE system
+      tags:
+        - System
+      responses:
+        '200':
+          description: System is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "healthy"
+                  version:
+                    type: string
+                    example: "10.0.0"
+                  uptime:
+                    type: integer
+                    description: System uptime in seconds
+                  constraint_freedom:
+                    type: boolean
+                    description: Constraint freedom status
+
+  /v1/limits:
+    get:
+      summary: List active limits
+      description: Retrieve a list of all active limits in the system
+      tags:
+        - Limits
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [SOFTLIMIT, CONSTRAINTVOID, INVARIANTLOCK, COMPRESSIONGRADIENT, FLOWSIMULATION, INTERFERENCEPATTERN, FLEXURESHEAR, LIMITDEBT, FREEDOMBOUNDARY]
+          description: Filter by limit type
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, saturated, inactive]
+          description: Filter by limit status
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+          description: Maximum number of results
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Pagination offset
+      responses:
+        '200':
+          description: List of limits
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  limits:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LimitDefinition'
+                  total:
+                    type: integer
+                    description: Total number of limits
+                  pagination:
+                    type: object
+                    properties:
+                      limit:
+                        type: integer
+                      offset:
+                        type: integer
+                      has_more:
+                        type: boolean
+    post:
+      summary: Create a new limit
+      description: Create a new limit entity in the system
+      tags:
+        - Limits
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LimitDefinition'
+      responses:
+        '201':
+          description: Limit created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LimitDefinition'
+          headers:
+            Location:
+              schema:
+                type: string
+                description: URL of the created limit
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ConstraintLeakage'
+
+  /v1/limits/{limit_id}:
+    get:
+      summary: Get limit details
+      description: Retrieve detailed information about a specific limit
+      tags:
+        - Limits
+      parameters:
+        - name: limit_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique limit identifier
+      responses:
+        '200':
+          description: Limit details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LimitDefinition'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Update limit
+      description: Update an existing limit's properties
+      tags:
+        - Limits
+      parameters:
+        - name: limit_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique limit identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LimitDefinition'
+      responses:
+        '200':
+          description: Limit updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LimitDefinition'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ConstraintLeakage'
+    delete:
+      summary: Delete limit
+      description: Remove a limit from the system
+      tags:
+        - Limits
+      parameters:
+        - name: limit_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique limit identifier
+      responses:
+        '204':
+          description: Limit deleted successfully
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/process:
+    post:
+      summary: Process limit cycle
+      description: Execute a complete limit processing cycle with advanced analytics and optimization
+      tags:
+        - Processing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - input_data
+              properties:
+                input_data:
+                  type: array
+                  items:
+                    type: number
+                    format: float
+                  description: Input data for limit processing
+                processing_options:
+                  type: object
+                  properties:
+                    enable_analytics:
+                      type: boolean
+                      default: true
+                    enable_optimization:
+                      type: boolean
+                      default: true
+                    enable_learning:
+                      type: boolean
+                      default: true
+                    enable_prediction:
+                      type: boolean
+                      default: true
+                    enable_resilience:
+                      type: boolean
+                      default: true
+                    optimization_level:
+                      type: integer
+                      minimum: 0
+                      maximum: 3
+                      default: 1
+                    real_time_mode:
+                      type: boolean
+                      default: false
+      responses:
+        '200':
+          description: Processing completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessingResult'
+        '422':
+          $ref: '#/components/responses/ConstraintLeakage'
+        '503':
+          description: System saturated - processing terminated naturally
+
+  /v1/lwl/compile:
+    post:
+      summary: Compile LWL source code
+      description: Compile Limit Without Constraint Language source code into executable limit configurations
+      tags:
+        - DSL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LWLSrcCode'
+      responses:
+        '200':
+          description: Compilation successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompilationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /v1/lwl/execute:
+    post:
+      summary: Execute LWL code
+      description: Compile and immediately execute LWL source code
+      tags:
+        - DSL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LWLSrcCode'
+      responses:
+        '200':
+          description: LWL execution completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  compilation:
+                    $ref: '#/components/schemas/CompilationResult'
+                  execution:
+                    $ref: '#/components/schemas/ProcessingResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /v1/metrics:
+    get:
+      summary: Get system metrics
+      description: Retrieve current system metrics and performance indicators
+      tags:
+        - Monitoring
+      parameters:
+        - name: since
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: Return metrics since this timestamp
+        - name: metrics
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+            enum: [system, performance, anomalies, predictions]
+          description: Types of metrics to include
+      responses:
+        '200':
+          description: Current system metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsSnapshot'
+
+  /v1/stream/metrics:
+    get:
+      summary: Stream real-time metrics
+      description: Establish WebSocket connection for real-time metrics streaming
+      tags:
+        - Monitoring
+      parameters:
+        - name: config
+          in: query
+          schema:
+            $ref: '#/components/schemas/StreamConfig'
+          description: Stream configuration parameters
+      responses:
+        '101':
+          description: WebSocket connection established
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stream_id:
+                    type: string
+                    description: Unique stream identifier
+                  format:
+                    type: string
+                    description: Data format being streamed
+
+  /v1/optimization/suggest:
+    post:
+      summary: Get optimization suggestions
+      description: Analyze current system state and provide optimization recommendations
+      tags:
+        - Optimization
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                analysis_scope:
+                  type: array
+                  items:
+                    type: string
+                    enum: [performance, scalability, efficiency, cost]
+                  default: ["performance"]
+                time_window:
+                  type: string
+                  enum: [1h, 6h, 24h, 7d, 30d]
+                  default: "24h"
+      responses:
+        '200':
+          description: Optimization suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                          description: Type of optimization
+                        priority:
+                          type: string
+                          enum: [critical, high, medium, low]
+                        description:
+                          type: string
+                        estimated_impact:
+                          type: object
+                          properties:
+                            performance_gain:
+                              type: number
+                              format: float
+                            cost_reduction:
+                              type: number
+                              format: float
+                        implementation_effort:
+                          type: string
+                          enum: [low, medium, high]
+
+  /v1/chaos/test:
+    post:
+      summary: Execute chaos engineering test
+      description: Run controlled chaos engineering experiments on the system
+      tags:
+        - Testing
+      security:
+        - BearerAuth: []
+        - OAuth2: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - experiment_type
+              properties:
+                experiment_type:
+                  type: string
+                  enum: [network_partition, resource_exhaustion, component_failure, latency_injection, message_loss]
+                duration_seconds:
+                  type: integer
+                  minimum: 10
+                  maximum: 300
+                  default: 60
+                intensity:
+                  type: string
+                  enum: [low, medium, high, extreme]
+                  default: medium
+                target_components:
+                  type: array
+                  items:
+                    type: string
+                  description: Specific components to target (empty = all)
+      responses:
+        '202':
+          description: Chaos test initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  experiment_id:
+                    type: string
+                    description: Unique experiment identifier
+                  status:
+                    type: string
+                    example: "running"
+                  estimated_completion:
+                    type: string
+                    format: date-time
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /v1/admin/constraint-freedom/validate:
+    post:
+      summary: Validate constraint freedom
+      description: Perform comprehensive constraint freedom validation across the entire system
+      tags:
+        - Administration
+      security:
+        - BearerAuth: []
+        - OAuth2: [admin]
+      responses:
+        '200':
+          description: Constraint freedom validation results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  constraint_free:
+                    type: boolean
+                    description: Overall constraint freedom status
+                  validation_timestamp:
+                    type: string
+                    format: date-time
+                  violations_detected:
+                    type: integer
+                    description: Number of constraint violations found
+                  violation_details:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        component:
+                          type: string
+                        violation_type:
+                          type: string
+                        severity:
+                          type: string
+                        location:
+                          type: string
+                  scan_duration:
+                    type: number
+                    format: float
+                    description: Validation duration in seconds
+        '422':
+          description: Constraint leakage detected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  constraint_free:
+                    type: boolean
+                    example: false
+                  critical_violations:
+                    type: array
+                    items:
+                      type: string
+                    description: Critical constraint violations that must be addressed
+
+  /v1/admin/system/reset:
+    post:
+      summary: System reset
+      description: Perform complete system reset (EMERGENCY USE ONLY)
+      tags:
+        - Administration
+      security:
+        - BearerAuth: []
+        - OAuth2: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - confirmation_code
+                - reason
+              properties:
+                confirmation_code:
+                  type: string
+                  description: Confirmation code for emergency reset
+                  example: "EMERGENCY_RESET_CONFIRMED"
+                reason:
+                  type: string
+                  description: Reason for system reset
+                preserve_data:
+                  type: boolean
+                  default: true
+                  description: Whether to preserve persistent data
+      responses:
+        '202':
+          description: System reset initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reset_id:
+                    type: string
+                    description: Reset operation identifier
+                  status:
+                    type: string
+                    example: "initiated"
+                  estimated_completion:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+tags:
+  - name: Limits
+    description: Limit entity management and operations
+  - name: Processing
+    description: Core limit processing and computation
+  - name: DSL
+    description: LWL (Limit Without Constraint Language) operations
+  - name: Monitoring
+    description: System monitoring, metrics, and telemetry
+  - name: Optimization
+    description: Performance optimization and recommendations
+  - name: Testing
+    description: Testing and validation operations
+  - name: Administration
+    description: Administrative and system management operations
+  - name: System
+    description: General system operations and health checks
+
+webhooks:
+  limit.saturated:
+    post:
+      summary: Limit saturation event
+      description: Notification sent when a limit reaches saturation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - limit_id
+                - saturation_timestamp
+              properties:
+                limit_id:
+                  type: string
+                  description: ID of the saturated limit
+                saturation_timestamp:
+                  type: string
+                  format: date-time
+                  description: When saturation occurred
+                final_pressure:
+                  type: number
+                  format: float
+                  description: Final structural pressure value
+                saturation_duration:
+                  type: integer
+                  description: Time taken to reach saturation (seconds)
+      responses:
+        '200':
+          description: Webhook received successfully
+
+  constraint.leakage.detected:
+    post:
+      summary: Constraint leakage detection
+      description: Critical alert when constraint leakage is detected
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - detection_timestamp
+                - severity
+              properties:
+                detection_timestamp:
+                  type: string
+                  format: date-time
+                  description: When leakage was detected
+                severity:
+                  type: string
+                  enum: [critical, high, medium, low]
+                  description: Severity of the constraint violation
+                violation_details:
+                  type: object
+                  description: Details about the constraint violation
+                affected_components:
+                  type: array
+                  items:
+                    type: string
+                  description: Components affected by the violation
+      responses:
+        '200':
+          description: Alert acknowledged

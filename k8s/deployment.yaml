@@ -1,0 +1,566 @@
+# LWCE Kubernetes Deployment - 10× ULTRA SCALE
+# =============================================
+#
+# Production Kubernetes deployment for LWCE.
+#
+# ABSOLUTE NON-NEGOTIABLE RULES:
+# • Constraints MUST NOT exist anywhere
+# • No rules, checks, validation, or enforcement
+# • No "allowed / forbidden / denied" logic
+# • Limits influence structure WITHOUT blocking behavior
+# • Any constraint leakage must hard-fail immediately
+#
+# PRIMARY COMPUTATIONAL AXIOM:
+# Limits act as structural pressure, not prohibition.
+# Nothing is ever blocked.
+# Termination occurs only via limit saturation.
+#
+# Author: LWCE Core Team
+# Version: 10× ULTRA SCALE
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lwce-backend
+  namespace: lwce
+  labels:
+    app: lwce-backend
+    component: backend
+    version: "10x-ultra-scale"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: lwce-backend
+  template:
+    metadata:
+      labels:
+        app: lwce-backend
+        component: backend
+        version: "10x-ultra-scale"
+    spec:
+      containers:
+      - name: lwce-backend
+        image: lwce/backend:10x-ultra-scale
+        ports:
+        - containerPort: 8000
+          name: http
+        - containerPort: 8001
+          name: metrics
+        env:
+        - name: PYTHONPATH
+          value: "/app"
+        - name: LWCE_ENV
+          value: "production"
+        - name: LWCE_LOG_LEVEL
+          value: "INFO"
+        - name: LWCE_MAX_WORKERS
+          value: "4"
+        - name: REDIS_URL
+          value: "redis://lwce-redis:6379"
+        - name: POSTGRES_URL
+          valueFrom:
+            secretKeyRef:
+              name: lwce-secrets
+              key: database-url
+        resources:
+          limits:
+            cpu: "2"
+            memory: "2Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        volumeMounts:
+        - name: logs
+          mountPath: /app/logs
+        - name: cache
+          mountPath: /app/cache
+      volumes:
+      - name: logs
+        persistentVolumeClaim:
+          claimName: lwce-logs-pvc
+      - name: cache
+        emptyDir: {}
+      serviceAccountName: lwce-backend-sa
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lwce-frontend
+  namespace: lwce
+  labels:
+    app: lwce-frontend
+    component: frontend
+    version: "10x-ultra-scale"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: lwce-frontend
+  template:
+    metadata:
+      labels:
+        app: lwce-frontend
+        component: frontend
+        version: "10x-ultra-scale"
+    spec:
+      containers:
+      - name: lwce-frontend
+        image: lwce/frontend:10x-ultra-scale
+        ports:
+        - containerPort: 3000
+          name: http
+        env:
+        - name: REACT_APP_API_URL
+          value: "http://lwce-backend:8000"
+        - name: REACT_APP_WS_URL
+          value: "ws://lwce-backend:8001"
+        resources:
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lwce-dsl-compiler
+  namespace: lwce
+  labels:
+    app: lwce-dsl-compiler
+    component: dsl
+    version: "10x-ultra-scale"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lwce-dsl-compiler
+  template:
+    metadata:
+      labels:
+        app: lwce-dsl-compiler
+        component: dsl
+        version: "10x-ultra-scale"
+    spec:
+      containers:
+      - name: lwce-dsl-compiler
+        image: lwce/dsl-compiler:10x-ultra-scale
+        ports:
+        - containerPort: 8002
+          name: http
+        env:
+        - name: PYTHONPATH
+          value: "/app"
+        - name: LWCE_DSL_CACHE_SIZE
+          value: "100MB"
+        - name: REDIS_URL
+          value: "redis://lwce-redis:6379"
+        resources:
+          limits:
+            cpu: "1"
+            memory: "512Mi"
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+        volumeMounts:
+        - name: dsl-cache
+          mountPath: /app/cache
+      volumes:
+      - name: dsl-cache
+        emptyDir: {}
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: lwce-redis
+  namespace: lwce
+  labels:
+    app: lwce-redis
+    component: cache
+spec:
+  serviceName: lwce-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lwce-redis
+  template:
+    metadata:
+      labels:
+        app: lwce-redis
+        component: cache
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+          name: redis
+        command:
+        - redis-server
+        - --appendonly
+        - "yes"
+        - --maxmemory
+        - "512mb"
+        - --maxmemory-policy
+        - "allkeys-lru"
+        resources:
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+        volumeMounts:
+        - name: redis-data
+          mountPath: /data
+        livenessProbe:
+          exec:
+            command:
+            - redis-cli
+            - ping
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - redis-cli
+            - ping
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: redis-data
+        persistentVolumeClaim:
+          claimName: lwce-redis-pvc
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: lwce-postgres
+  namespace: lwce
+  labels:
+    app: lwce-postgres
+    component: database
+spec:
+  serviceName: lwce-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lwce-postgres
+  template:
+    metadata:
+      labels:
+        app: lwce-postgres
+        component: database
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        ports:
+        - containerPort: 5432
+          name: postgres
+        env:
+        - name: POSTGRES_DB
+          value: "lwce"
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: lwce-secrets
+              key: db-username
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: lwce-secrets
+              key: db-password
+        resources:
+          limits:
+            cpu: "1"
+            memory: "1Gi"
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+        volumeMounts:
+        - name: postgres-data
+          mountPath: /var/lib/postgresql/data
+        - name: postgres-init
+          mountPath: /docker-entrypoint-initdb.d
+        livenessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - lwce
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -U
+            - lwce
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: postgres-data
+        persistentVolumeClaim:
+          claimName: lwce-postgres-pvc
+      - name: postgres-init
+        configMap:
+          name: lwce-postgres-init
+  volumeClaimTemplates:
+  - metadata:
+      name: postgres-data
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 10Gi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lwce-backend
+  namespace: lwce
+  labels:
+    app: lwce-backend
+    component: backend
+spec:
+  selector:
+    app: lwce-backend
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+  - name: metrics
+    port: 8001
+    targetPort: 8001
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lwce-frontend
+  namespace: lwce
+  labels:
+    app: lwce-frontend
+    component: frontend
+spec:
+  selector:
+    app: lwce-frontend
+  ports:
+  - name: http
+    port: 3000
+    targetPort: 3000
+  type: LoadBalancer
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lwce-dsl-compiler
+  namespace: lwce
+  labels:
+    app: lwce-dsl-compiler
+    component: dsl
+spec:
+  selector:
+    app: lwce-dsl-compiler
+  ports:
+  - name: http
+    port: 8002
+    targetPort: 8002
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lwce-redis
+  namespace: lwce
+  labels:
+    app: lwce-redis
+    component: cache
+spec:
+  selector:
+    app: lwce-redis
+  ports:
+  - name: redis
+    port: 6379
+    targetPort: 6379
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lwce-postgres
+  namespace: lwce
+  labels:
+    app: lwce-postgres
+    component: database
+spec:
+  selector:
+    app: lwce-postgres
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lwce-postgres-init
+  namespace: lwce
+data:
+  init.sql: |
+    -- LWCE Database initialization included in ConfigMap
+    -- (Content would be the same as docker/init.sql)
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lwce-logs-pvc
+  namespace: lwce
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lwce-redis-pvc
+  namespace: lwce
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lwce-postgres-pvc
+  namespace: lwce
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lwce-secrets
+  namespace: lwce
+type: Opaque
+data:
+  # Base64 encoded secrets
+  db-username: bHdjZQo=  # lwce
+  db-password: cGFzc3dvcmQK  # password
+  database-url: cG9zdGdyZXNxbDovL2x3Y2U6cGFzc3dvcmRAbHdjZS1wb3N0Z3JlczoxMDMyL2x3Y2UK  # postgresql://lwce:password@lwce-postgres:5432/lwce
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lwce-backend-sa
+  namespace: lwce
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: lwce-backend-role
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "endpoints"]
+  verbs: ["get", "list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lwce-backend-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: lwce-backend-role
+subjects:
+- kind: ServiceAccount
+  name: lwce-backend-sa
+  namespace: lwce
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lwce-ingress
+  namespace: lwce
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  tls:
+  - hosts:
+    - lwce.example.com
+    secretName: lwce-tls
+  rules:
+  - host: lwce.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: lwce-frontend
+            port:
+              number: 3000
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: lwce-backend
+            port:
+              number: 8000

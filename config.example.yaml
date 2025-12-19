@@ -1,0 +1,300 @@
+# LWCE Configuration Example
+# ===========================
+#
+# This is a comprehensive configuration example for the LWCE system.
+# Copy this file to config.yaml and modify as needed for your environment.
+
+# Application Settings
+app:
+  name: "LWCE - Limit-Without-Constraint Engine"
+  version: "10.0.0"
+  environment: "development"
+  debug: true
+  log_level: "INFO"
+
+# Server Configuration
+server:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+  max_memory_mb: 2048
+  timeout: 30
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://localhost:8080"
+    - "https://lwce.engine"
+
+# Engine Configuration
+engines:
+  limit_kernel:
+    field_dimensions: [50, 50]
+    max_saturation: 0.95
+    processing_threads: 8
+    memory_limit_mb: 1024
+
+  constraint_void:
+    scan_frequency: "continuous"
+    hard_fail_on_detection: true
+    scan_depth: "deep"
+
+  limit_field:
+    dimensions: [50, 50]
+    propagation_speed: 0.1
+    boundary_conditions: "open"
+
+  compression_gradient:
+    gradient_resolution: 0.01
+    max_gradient: 1.0
+    optimization_enabled: true
+
+# Performance Configuration
+performance:
+  enable_cache: true
+  cache_size_mb: 512
+  enable_parallel: true
+  max_parallel_tasks: 100
+  enable_autoscaling: true
+
+  # Auto-scaling policies
+  scaling_policies:
+    cpu_scaling:
+      resource_type: "cpu_cores"
+      min_capacity: 1
+      max_capacity: 16
+      target_utilization: 0.7
+      scale_up_threshold: 0.8
+      scale_down_threshold: 0.4
+      cooldown_period: 300
+
+    memory_scaling:
+      resource_type: "memory"
+      min_capacity: 512
+      max_capacity: 8192
+      target_utilization: 0.8
+      scale_up_threshold: 0.85
+      scale_down_threshold: 0.6
+      cooldown_period: 300
+
+# Database Configuration
+database:
+  type: "postgresql"
+  host: "localhost"
+  port: 5432
+  name: "lwce"
+  username: "lwce"
+  password: "password"
+  connection_pool:
+    min_size: 5
+    max_size: 20
+    max_idle_time: 300
+
+# Cache Configuration
+cache:
+  type: "redis"
+  host: "localhost"
+  port: 6379
+  password: ""
+  db: 0
+  connection_pool:
+    min_size: 5
+    max_size: 20
+
+# Message Queue Configuration
+message_queue:
+  type: "redis"
+  host: "localhost"
+  port: 6379
+  password: ""
+  db: 1
+
+# Monitoring Configuration
+monitoring:
+  enable_prometheus: true
+  prometheus_port: 8001
+
+  enable_grafana: true
+  grafana_port: 3000
+
+  enable_jaeger: true
+  jaeger_endpoint: "http://localhost:16686"
+
+  metrics_retention_days: 30
+
+# Logging Configuration
+logging:
+  format: "json"
+  level: "INFO"
+  handlers:
+    - type: "console"
+      level: "DEBUG"
+    - type: "file"
+      level: "INFO"
+      filename: "logs/lwce.log"
+      max_bytes: 10485760  # 10MB
+      backup_count: 5
+    - type: "elasticsearch"
+      level: "INFO"
+      hosts: ["localhost:9200"]
+      index: "lwce-logs"
+
+# Security Configuration
+security:
+  secret_key: "your-super-secret-key-change-this-in-production"
+  jwt:
+    algorithm: "HS256"
+    access_token_expire_minutes: 30
+    refresh_token_expire_days: 7
+
+  oauth2:
+    enabled: false
+    provider: "github"
+    client_id: ""
+    client_secret: ""
+    redirect_uri: "http://localhost:8000/auth/callback"
+
+  api_keys:
+    enabled: true
+    keys: []
+
+  rate_limiting:
+    enabled: true
+    requests_per_minute: 1000
+    burst_limit: 100
+
+# External Services
+external_services:
+  email:
+    enabled: false
+    smtp_server: "smtp.gmail.com"
+    smtp_port: 587
+    smtp_username: ""
+    smtp_password: ""
+    from_email: "noreply@lwce.engine"
+
+  slack:
+    enabled: false
+    webhook_url: ""
+    channels:
+      alerts: "#lwce-alerts"
+      notifications: "#lwce-notifications"
+
+  sentry:
+    enabled: false
+    dsn: ""
+
+  datadog:
+    enabled: false
+    api_key: ""
+    app_key: ""
+
+# Cloud Configuration
+cloud:
+  provider: "aws"  # aws, gcp, azure
+
+  aws:
+    region: "us-east-1"
+    profile: "lwce"
+    s3_bucket: "lwce-config"
+    cloudfront_distribution_id: ""
+
+  gcp:
+    project_id: "your-gcp-project"
+    region: "us-central1"
+    zone: "us-central1-a"
+
+  azure:
+    subscription_id: "your-subscription-id"
+    resource_group: "lwce-rg"
+    location: "eastus"
+
+# Feature Flags
+features:
+  real_time_processing: true
+  advanced_analytics: true
+  predictive_modeling: true
+  autonomous_optimization: true
+  quantum_acceleration: false
+  ml_integration: true
+  blockchain_integration: false
+  iot_integration: false
+
+# Experimental Features (Use with caution)
+experimental:
+  quantum_optimization: false
+  neural_limit_processing: false
+  reality_simulation: false
+  consciousness_modeling: false
+
+# Development Configuration
+development:
+  enable_hot_reload: true
+  enable_debug_toolbar: true
+  enable_profiling: false
+  coverage_enabled: true
+  coverage_min_percent: 80
+
+# Testing Configuration
+testing:
+  pytest_verbose: true
+  pytest_parallel: true
+  enable_chaos_testing: false
+  enable_load_testing: false
+  test_database_url: "postgresql://lwce:password@localhost:5432/lwce_test"
+
+# Production Configuration
+production:
+  enable_ssl: true
+  ssl_cert_path: "/path/to/ssl/cert.pem"
+  ssl_key_path: "/path/to/ssl/private.key"
+  enable_hsts: true
+  enable_security_headers: true
+  enable_rate_limiting: true
+
+# Backup Configuration
+backup:
+  schedule: "0 3 * * *"  # Daily at 3 AM
+  retention_days: 30
+  s3_bucket: "lwce-backups"
+  encrypt_backups: true
+
+# Compliance Configuration
+compliance:
+  audit_logging: true
+  audit_log_retention_days: 2555  # 7 years
+  encrypt_sensitive_data: true
+  enable_access_logging: true
+  gdpr_compliance: true
+  hipaa_compliance: false
+
+# Cost Optimization
+cost_optimization:
+  enable_spot_instances: false
+  enable_reserved_instances: false
+  max_monthly_cost: 1000
+  cost_alert_threshold: 0.8
+
+# Support Configuration
+support:
+  email: "support@lwce.engine"
+  slack_channel: "#lwce-support"
+  phone: "+1-555-LWCE-911"
+  documentation_url: "https://docs.lwce.engine"
+
+# Alert Configuration
+alerts:
+  email: "alerts@lwce.engine"
+  slack_webhook: "https://hooks.slack.com/services/YOUR/ALERT/WEBHOOK"
+  pager_duty_integration_key: ""
+  alert_rules:
+    - name: "High CPU Usage"
+      condition: "cpu_usage > 80"
+      severity: "warning"
+      channels: ["email", "slack"]
+    - name: "Memory Exhaustion"
+      condition: "memory_usage > 90"
+      severity: "critical"
+      channels: ["email", "slack", "pagerduty"]
+    - name: "Constraint Leakage"
+      condition: "constraint_leakage_detected"
+      severity: "critical"
+      channels: ["email", "slack", "pagerduty"]
